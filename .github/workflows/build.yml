@@ -12,10 +12,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download source
+      - name: Download repository
         uses: actions/checkout@v4
 
-      - name: Install Java 17
+      - name: Install Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,27 +24,51 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android build tools
+      - name: Install Android tools
         run: |
           sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
             "platforms;android-36" \
             "build-tools;36.0.0" \
             "cmake;3.22.1" \
             "ndk;27.2.12479018"
 
-      - name: Extract Solar Client
+      - name: Extract source ZIP
         run: |
-          unzip -q Solar-Client-source-v1.zip -d source
+          ZIP=$(find . -maxdepth 2 -name "Solar-Client-source-v1.zip" -print -quit)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: Solar-Client-source-v1.zip not found!"
+            ls -la
+            exit 1
+          fi
+
+          mkdir -p source
+          unzip -q "$ZIP" -d source
+
+      - name: Find Android project
+        run: |
+          GRADLEW=$(find source -name gradlew -type f -print -quit)
+
+          if [ -z "$GRADLEW" ]; then
+            echo "ERROR: gradlew not found in source ZIP."
+            find source -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build debug APK
-        working-directory: source/LuminaClient-RC-4.1.9.2
         run: |
+          cd "$PROJECT_DIR"
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Upload APK
+      - name: Upload Solar Client APK
         uses: actions/upload-artifact@v4
         with:
           name: Solar-Client-APK
-          path: source/LuminaClient-RC-4.1.9.2/app/build/outputs/apk/debug/*.apk
+          path: source/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
